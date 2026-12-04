@@ -12,7 +12,8 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.HashMap;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -28,8 +29,9 @@ import org.wpilib.math.geometry.Translation3d;
  * <p>The JSON format contains the top-level objects "name", "season", "game", "field-dimensions",
  * and "program", and can optionally contain "field-image" and "field-tags". The "field-dimensions"
  * object stores "length" and "width" in meters. The "field-image" object stores the image path and
- * the field boundaries in image pixels. The "field-tags" object stores all field tags contained
- * within a layout.
+ * the field boundaries in image pixels. The "field-tags" array stores every {@link FieldDetectable}
+ * in the layout: an entry with a "tags" key is a {@link FieldCluster}, and any other entry is a
+ * single {@link FieldTag}.
  *
  * <p>Pose3ds in the JSON use the field coordinate system: the origin is at field center on the
  * floor, +X points toward the blue alliance wall, +Y points left when facing +X, and +Z points up.
@@ -96,12 +98,9 @@ public final class Field {
   @Json.Property("program")
   public String program;
 
-  /** Field tag metadata, or null if this field has no tag layout. */
+  /** Field tags and tag clusters, or null if this field has no tag layout. */
   @Json.Property("field-tags")
-  public List<FieldTag> tags;
-
-  @Json.Property("field-clusters")
-  public List<FieldCluster> clusters;
+  public List<FieldDetectable> detectables;
 
   /** JSON resource path for this field, or null if this field was loaded from a file. */
   @Json.Ignore public String resourceFile;
@@ -121,8 +120,7 @@ public final class Field {
       FieldImage fieldImage,
       @Json.Alias("field-dimensions") FieldDimensions fieldDimensions,
       String program,
-      List<FieldTag> tags,
-      List<FieldCluster> clusters) {
+      List<FieldDetectable> detectables) {
     this(
         name,
         season,
@@ -131,8 +129,7 @@ public final class Field {
         requireFieldDimensions(fieldDimensions).length,
         requireFieldDimensions(fieldDimensions).width,
         program,
-        tags,
-        clusters);
+        detectables);
   }
 
   private static FieldDimensions requireFieldDimensions(FieldDimensions fieldDimensions) {
@@ -156,8 +153,7 @@ public final class Field {
    * @param fieldLength Field length in meters.
    * @param fieldWidth Field width in meters.
    * @param program FIRST program.
-   * @param tags Field tag metadata, or null if this field has no tag layout.
-   * @param clusters Field cluster metadata, or null if this field has no cluster layout.
+   * @param detectables Field tags and tag clusters, or null if this field has no tag layout.
    */
   public Field(
       String name,
@@ -167,9 +163,8 @@ public final class Field {
       double fieldLength,
       double fieldWidth,
       String program,
-      List<FieldTag> tags,
-      List<FieldCluster> clusters) {
-    this(name, season, game, fieldImage, fieldLength, fieldWidth, program, null, tags, null, clusters);
+      List<? extends FieldDetectable> detectables) {
+    this(name, season, game, fieldImage, fieldLength, fieldWidth, program, null, detectables, null);
   }
 
   Field(
@@ -181,9 +176,8 @@ public final class Field {
       double fieldWidth,
       String program,
       String resourceFile,
-      List<FieldTag> tags,
-      Supplier<String> jsonSupplier,
-      List<FieldCluster> clusters) {
+      List<? extends FieldDetectable> detectables,
+      Supplier<String> jsonSupplier) {
     this.name = name;
     this.season = season;
     this.game = game;
@@ -192,9 +186,8 @@ public final class Field {
     this.width = fieldWidth;
     this.program = program;
     this.resourceFile = resourceFile;
-    this.tags = tags == null ? null : List.copyOf(tags);
+    this.detectables = detectables == null ? null : List.copyOf(detectables);
     m_jsonSupplier = jsonSupplier;
-    this.clusters = clusters == null ? null : List.copyOf(clusters);
   }
 
   Field(Field other) {
@@ -213,12 +206,11 @@ public final class Field {
     length = other.length;
     width = other.width;
     program = other.program;
-    tags = other.tags == null ? null : List.copyOf(other.tags);
+    detectables = other.detectables == null ? null : List.copyOf(other.detectables);
     resourceFile = other.resourceFile;
     m_origin = other.m_origin;
     m_json = other.m_json;
     m_jsonSupplier = other.m_jsonSupplier;
-    clusters = other.clusters == null ? null : List.copyOf(other.clusters);
   }
 
   /**
@@ -321,16 +313,40 @@ public final class Field {
    * @return True if this field has tag metadata.
    */
   public boolean hasTags() {
-    return tags != null;
+    return detectables != null;
   }
 
   /**
-   * Returns a List of the {@link FieldTag FieldTags} used by this field.
+   * Returns the {@link FieldDetectable FieldDetectables} (single tags and tag clusters) used by
+   * this field.
    *
-   * @return The {@link FieldTag FieldTags} used by this field.
+   * @return The {@link FieldDetectable FieldDetectables} used by this field.
+   */
+  public List<FieldDetectable> getDetectables() {
+    return detectables == null ? List.of() : List.copyOf(detectables);
+  }
+
+  /**
+   * Returns every tag used by this field as a {@link FieldTag}, including tags inside clusters.
+   *
+   * <p>Cluster tags are flattened to their field-coordinate poses. Poses are not adjusted by {@link
+   * #setOrigin(Pose3d)}.
+   *
+   * @return Every tag used by this field.
    */
   public List<FieldTag> getTags() {
-    return tags == null ? List.of() : List.copyOf(tags);
+    if (detectables == null) {
+      return List.of();
+    }
+    List<FieldTag> tags = new ArrayList<>();
+    for (FieldDetectable detectable : detectables) {
+      switch (detectable) {
+        case FieldTag tag -> tags.add(tag);
+        case FieldCluster cluster ->
+            cluster.getTagPoses().forEach((id, pose) -> tags.add(new FieldTag(id, pose)));
+      }
+    }
+    return List.copyOf(tags);
   }
 
   /**
@@ -395,7 +411,27 @@ public final class Field {
   }
 
   /**
-   * Gets a tag pose by its ID.
+   * Gets the detectable (single tag or tag cluster) containing the tag with the given ID.
+   *
+   * @param ID The ID of the tag.
+   * @return The detectable containing the tag, or an empty optional if no tag with that ID was
+   *     found.
+   */
+  @SuppressWarnings("ParameterName")
+  public Optional<FieldDetectable> getDetectable(int ID) {
+    if (detectables == null) {
+      return Optional.empty();
+    }
+    for (FieldDetectable detectable : detectables) {
+      if (detectable.containsTag(ID)) {
+        return Optional.of(detectable);
+      }
+    }
+    return Optional.empty();
+  }
+
+  /**
+   * Gets a tag pose by its ID. Tags inside clusters are included.
    *
    * @param ID The ID of the tag.
    * @return The pose corresponding to the ID passed in or an empty optional if a tag with that ID
@@ -403,61 +439,27 @@ public final class Field {
    */
   @SuppressWarnings("ParameterName")
   public Optional<Pose3d> getTagPose(int ID) {
-    if (tags == null) {
-      return Optional.empty();
-    }
-    for (FieldTag tag : tags) {
-      if (tag.getID() == ID) {
-        return Optional.of(tag.getPose().relativeTo(m_origin));
-      }
-    }
-    return Optional.empty();
+    return getDetectable(ID).map(d -> d.getTagPoses().get(ID).relativeTo(m_origin));
   }
 
-  public Optional<Map<Integer, Pose3d>> getClusterTagPoses(int ID) {
-    if (clusters == null) {
-      return Optional.empty();
-    }
-    for (FieldCluster cluster : clusters) {
-      boolean found = false;
-      for (FieldClusterTag tag : cluster.getTags()) {
-        if (tag.getID() == ID) {
-          found = true;
-          break;
-        }
-      }
-      if (found) {
-        Map<Integer, Pose3d> tagPoses = new HashMap<>();
-        for (FieldClusterTag tag : cluster.getTags()) {
-          tagPoses.put(tag.getID(), cluster.getPose().plus(tag.getTransform()).relativeTo(m_origin));
-        }
-        return Optional.of(tagPoses);
-      }
-    }
-    return Optional.empty();
-  }
-
-  public Optional<Map<Integer, Pose3d>> getClusterTagOffsets(int ID) {
-    if (clusters == null) {
-      return Optional.empty();
-    }
-    for (FieldCluster cluster : clusters) {
-      boolean found = false;
-      for (FieldClusterTag tag : cluster.getTags()) {
-        if (tag.getID() == ID) {
-          found = true;
-          break;
-        }
-      }
-      if (found) {
-        Map<Integer, Pose3d> tagOffsets = new HashMap<>();
-        for (FieldClusterTag tag : cluster.getTags()) {
-          tagOffsets.put(tag.getID(), tag.getPose());
-        }
-        return Optional.of(tagOffsets);
-      }
-    }
-    return Optional.empty();
+  /**
+   * Gets the poses of every tag in the detectable containing the tag with the given ID.
+   *
+   * <p>For a single tag this is a one-entry map; for a cluster it contains every tag in the
+   * cluster. Poses are relative to the origin set by {@link #setOrigin(Pose3d)}.
+   *
+   * @param ID The ID of any tag in the detectable.
+   * @return The poses keyed by tag ID, or an empty optional if no tag with that ID was found.
+   */
+  @SuppressWarnings("ParameterName")
+  public Optional<Map<Integer, Pose3d>> getDetectableTagPoses(int ID) {
+    return getDetectable(ID)
+        .map(
+            d -> {
+              Map<Integer, Pose3d> poses = new LinkedHashMap<>();
+              d.getTagPoses().forEach((id, pose) -> poses.put(id, pose.relativeTo(m_origin)));
+              return poses;
+            });
   }
 
   /**
@@ -555,13 +557,13 @@ public final class Field {
         && length == other.length
         && width == other.width
         && Objects.equals(program, other.program)
-        && Objects.equals(tags, other.tags)
+        && Objects.equals(detectables, other.detectables)
         && Objects.equals(m_origin, other.m_origin);
   }
 
   @Override
   public int hashCode() {
     return Objects.hash(
-        getName(), season, game, fieldImage, length, width, program, tags, m_origin);
+        getName(), season, game, fieldImage, length, width, program, detectables, m_origin);
   }
 }
