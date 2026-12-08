@@ -8,13 +8,13 @@ import java.util.Map;
 import org.wpilib.math.geometry.Pose3d;
 
 /**
- * A detectable element of a field layout: either a single {@link FieldTag} or a rigid {@link
+ * A vision target in a field layout: either a single {@link FieldTag} or a rigid {@link
  * FieldCluster} of tags.
  *
  * <p>In JSON, both kinds live in the "field-tags" array. An entry with a "tags" key is a cluster;
  * any other entry is a single tag.
  */
-public sealed interface FieldDetectable permits FieldTag, FieldCluster {
+public sealed interface FieldTarget permits FieldTag, FieldCluster {
   /**
    * Returns the element's pose in field coordinates.
    *

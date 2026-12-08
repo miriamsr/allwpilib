@@ -11,7 +11,7 @@ import org.wpilib.math.geometry.Pose3d;
 
 /** Represents a field tag's metadata. */
 @Json
-public final class FieldTag implements FieldDetectable {
+public final class FieldTag implements FieldTarget {
   @Json.Property("ID")
   private final int m_id;
 

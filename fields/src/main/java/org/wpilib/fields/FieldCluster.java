@@ -13,26 +13,27 @@ import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Transform3d;
 
 /**
- * A rigid group of tags whose poses are known relative to a shared cluster pose.
+ * A rigid group of tags that share a cluster pose.
  *
- * <p>Each tag's field pose is the cluster pose composed with that tag's offset.
+ * <p>Tag poses are in field coordinates, like standalone {@link FieldTag FieldTags}. Each tag's
+ * offset from the cluster is derived from the cluster pose; see {@link #getTagOffsets()}.
  */
 @Json
-public final class FieldCluster implements FieldDetectable {
+public final class FieldCluster implements FieldTarget {
   @Json.Property("pose")
   private final Pose3d m_pose;
 
   @Json.Property("tags")
-  private final List<FieldClusterTag> m_tags;
+  private final List<FieldTag> m_tags;
 
   /**
    * Constructs a field cluster.
    *
    * @param pose The cluster's pose in field coordinates.
-   * @param tags The tags in this cluster, with poses relative to the cluster pose.
+   * @param tags The tags in this cluster, with poses in field coordinates.
    */
   @Json.Creator
-  public FieldCluster(Pose3d pose, List<FieldClusterTag> tags) {
+  public FieldCluster(Pose3d pose, List<FieldTag> tags) {
     m_pose = Objects.requireNonNull(pose, "pose");
     m_tags = List.copyOf(Objects.requireNonNull(tags, "tags"));
   }
@@ -43,17 +44,17 @@ public final class FieldCluster implements FieldDetectable {
   }
 
   /**
-   * Returns the tags in this cluster, with poses relative to the cluster pose.
+   * Returns the tags in this cluster, with poses in field coordinates.
    *
    * @return The tags in this cluster.
    */
-  public List<FieldClusterTag> getTags() {
+  public List<FieldTag> getTags() {
     return m_tags;
   }
 
   @Override
   public boolean containsTag(int id) {
-    for (FieldClusterTag tag : m_tags) {
+    for (FieldTag tag : m_tags) {
       if (tag.getID() == id) {
         return true;
       }
@@ -64,21 +65,21 @@ public final class FieldCluster implements FieldDetectable {
   @Override
   public Map<Integer, Pose3d> getTagPoses() {
     Map<Integer, Pose3d> poses = new LinkedHashMap<>();
-    for (FieldClusterTag tag : m_tags) {
-      poses.put(tag.getID(), m_pose.plus(tag.getTransform()));
+    for (FieldTag tag : m_tags) {
+      poses.put(tag.getID(), tag.getPose());
     }
     return poses;
   }
 
   /**
-   * Returns each tag's offset from the cluster pose, keyed by tag ID.
+   * Returns the transform from the cluster pose to each tag, keyed by tag ID.
    *
-   * @return Each tag's offset from the cluster pose.
+   * @return The transform from the cluster pose to each tag.
    */
   public Map<Integer, Transform3d> getTagOffsets() {
     Map<Integer, Transform3d> offsets = new LinkedHashMap<>();
-    for (FieldClusterTag tag : m_tags) {
-      offsets.put(tag.getID(), tag.getTransform());
+    for (FieldTag tag : m_tags) {
+      offsets.put(tag.getID(), new Transform3d(m_pose, tag.getPose()));
     }
     return offsets;
   }

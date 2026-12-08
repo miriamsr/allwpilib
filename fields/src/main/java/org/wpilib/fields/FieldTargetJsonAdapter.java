@@ -15,7 +15,7 @@ import java.util.List;
 import org.wpilib.math.geometry.Pose3d;
 
 /**
- * JSON adapter for {@link FieldDetectable}.
+ * JSON adapter for {@link FieldTarget}.
  *
  * <p>The concrete type is inferred from the entry's shape rather than a type discriminator, so
  * existing "field-tags" arrays remain valid: an object with a "tags" key is a {@link FieldCluster},
@@ -25,9 +25,9 @@ import org.wpilib.math.geometry.Pose3d;
  * of the supported API.
  */
 @CustomAdapter
-public final class FieldDetectableJsonAdapter implements JsonAdapter<FieldDetectable> {
+public final class FieldTargetJsonAdapter implements JsonAdapter<FieldTarget> {
   private final JsonAdapter<Pose3d> m_poseAdapter;
-  private final JsonAdapter<List<FieldClusterTag>> m_clusterTagsAdapter;
+  private final JsonAdapter<List<FieldTag>> m_clusterTagsAdapter;
   private final JsonAdapter<FieldTag> m_tagAdapter;
   private final JsonAdapter<FieldCluster> m_clusterAdapter;
 
@@ -36,15 +36,15 @@ public final class FieldDetectableJsonAdapter implements JsonAdapter<FieldDetect
    *
    * @param jsonb The Jsonb instance used to look up delegate adapters.
    */
-  public FieldDetectableJsonAdapter(Jsonb jsonb) {
+  public FieldTargetJsonAdapter(Jsonb jsonb) {
     m_poseAdapter = jsonb.adapter(Pose3d.class);
-    m_clusterTagsAdapter = jsonb.adapter(Types.listOf(FieldClusterTag.class));
+    m_clusterTagsAdapter = jsonb.adapter(Types.listOf(FieldTag.class));
     m_tagAdapter = jsonb.adapter(FieldTag.class);
     m_clusterAdapter = jsonb.adapter(FieldCluster.class);
   }
 
   @Override
-  public void toJson(JsonWriter writer, FieldDetectable value) {
+  public void toJson(JsonWriter writer, FieldTarget value) {
     switch (value) {
       case FieldTag tag -> m_tagAdapter.toJson(writer, tag);
       case FieldCluster cluster -> m_clusterAdapter.toJson(writer, cluster);
@@ -54,10 +54,10 @@ public final class FieldDetectableJsonAdapter implements JsonAdapter<FieldDetect
   // Streams the entry field by field. Buffering it and re-parsing with the concrete adapter does
   // not work: avaje recycles its parser per thread, so a nested parse corrupts the outer reader.
   @Override
-  public FieldDetectable fromJson(JsonReader reader) {
+  public FieldTarget fromJson(JsonReader reader) {
     Integer id = null;
     Pose3d pose = null;
-    List<FieldClusterTag> tags = null;
+    List<FieldTag> tags = null;
 
     reader.beginObject();
     while (reader.hasNextField()) {
