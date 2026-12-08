@@ -154,7 +154,13 @@ def test_builtin_field_metadata(field_id):
     assert parsed_json["field-dimensions"]["width"] == pytest.approx(field.get_width())
 
     assert_pose_close(field.get_origin(), Pose3d())
-    for tag in parsed_json.get("field-tags", []):
+    # Entries are single tags or clusters; check every tag either way.
+    json_tags = [
+        tag
+        for entry in parsed_json.get("field-tags", [])
+        for tag in entry.get("tags", [entry])
+    ]
+    for tag in json_tags:
         pose = field.get_tag_pose(tag["ID"])
         translation = tag["pose"]["translation"]
         assert pose.x == pytest.approx(translation["x"])
