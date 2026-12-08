@@ -86,7 +86,8 @@ public final class FieldDetectableJsonAdapter implements JsonAdapter<FieldDetect
     }
     if (id == null) {
       throw new JsonDataException(
-          "field-tags entry needs \"ID\" (single tag) or \"tags\" (cluster) at " + reader.location());
+          "field-tags entry needs \"ID\" (single tag) or \"tags\" (cluster) at "
+              + reader.location());
     }
     return new FieldTag(id, pose);
   }
