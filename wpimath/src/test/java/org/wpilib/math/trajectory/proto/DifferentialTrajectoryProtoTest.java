@@ -6,6 +6,7 @@ package org.wpilib.math.trajectory.proto;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.io.IOException;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.wpilib.math.geometry.Pose2d;
@@ -14,6 +15,7 @@ import org.wpilib.math.kinematics.ChassisAccelerations;
 import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.math.trajectory.DifferentialSample;
 import org.wpilib.math.trajectory.DifferentialTrajectory;
+import org.wpilib.util.protobuf.ProtobufBuffer;
 
 class DifferentialTrajectoryProtoTest {
   private static final DifferentialTrajectory DATA =
@@ -41,5 +43,28 @@ class DifferentialTrajectoryProtoTest {
 
     DifferentialTrajectory data = DifferentialTrajectory.proto.unpack(proto);
     assertEquals(DATA.getSamples(), data.getSamples());
+  }
+
+  @Test
+  void testReusedBufferDoesNotKeepWrittenValues() throws IOException {
+    var buffer = ProtobufBuffer.create(DifferentialTrajectory.proto);
+    // Writing fewer samples leaves the second one unused, but it must still be cleared
+    buffer.write(DATA);
+    buffer.write(new DifferentialTrajectory(List.of(DATA.getSamples().get(0))));
+
+    // Leave out everything that's zero, like the C++ encoder does
+    var proto = DifferentialTrajectory.proto.createMessage();
+    for (int i = 0; i < 2; i++) {
+      var sample = proto.getMutableSamples().next();
+      sample.setTime(i);
+      sample.getMutablePose().getMutableTranslation();
+      sample.getMutablePose().getMutableRotation();
+      sample.getMutableVelocities();
+      sample.getMutableAccelerations();
+    }
+
+    DifferentialTrajectory data = buffer.read(proto.toByteArray());
+    assertEquals(Pose2d.ZERO, data.getSamples().get(1).pose);
+    assertEquals(new ChassisVelocities(), data.getSamples().get(1).velocity);
   }
 }

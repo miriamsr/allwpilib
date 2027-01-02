@@ -66,7 +66,7 @@ public final class ProtobufBuffer<T, MessageType extends ProtoMessage<?>> {
    * @throws IOException if serialization failed
    */
   public ByteBuffer write(T value) throws IOException {
-    m_msg.clearQuick();
+    m_msg.clear();
     m_proto.pack(m_msg, value);
     int size = m_msg.getSerializedSize();
     if (size > m_buf.capacity()) {
@@ -89,7 +89,7 @@ public final class ProtobufBuffer<T, MessageType extends ProtoMessage<?>> {
    * @throws IOException if deserialization failed
    */
   public T read(byte[] buf, int start, int len) throws IOException {
-    m_msg.clearQuick();
+    m_msg.clear();
     m_source.setInput(buf, start, len);
     m_msg.mergeFrom(m_source);
     return m_proto.unpack(m_msg);
@@ -114,7 +114,7 @@ public final class ProtobufBuffer<T, MessageType extends ProtoMessage<?>> {
    * @throws IOException if deserialization failed
    */
   public T read(ByteBuffer buf) throws IOException {
-    m_msg.clearQuick();
+    m_msg.clear();
     m_source.setInput(buf);
     m_msg.mergeFrom(m_source);
     return m_proto.unpack(m_msg);
@@ -131,7 +131,7 @@ public final class ProtobufBuffer<T, MessageType extends ProtoMessage<?>> {
    * @throws UnsupportedOperationException if the object is immutable
    */
   public void readInto(T out, byte[] buf, int start, int len) throws IOException {
-    m_msg.clearQuick();
+    m_msg.clear();
     m_source.setInput(buf, start, len);
     m_msg.mergeFrom(m_source);
     m_proto.unpackInto(out, m_msg);
@@ -158,7 +158,7 @@ public final class ProtobufBuffer<T, MessageType extends ProtoMessage<?>> {
    * @throws UnsupportedOperationException if the object is immutable
    */
   public void readInto(T out, ByteBuffer buf) throws IOException {
-    m_msg.clearQuick();
+    m_msg.clear();
     m_source.setInput(buf);
     m_msg.mergeFrom(m_source);
     m_proto.unpackInto(out, m_msg);
